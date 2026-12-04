@@ -1,0 +1,65 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+enum Category {
+  CAMERA
+  LENS
+  AUDIO
+  LIGHT
+  PROJECTION
+  OTHER
+}
+enum RentalStatus {
+  RESERVED
+  OUT
+  RETURNED
+  CANCELED
+}
+model Operator {
+  id       Int       @id
+  name     String
+  password String
+  sessions Session[]
+}
+model Session {
+  token      String   @id
+  operatorId Int
+  operator   Operator @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime @db.Timestamptz(3)
+  @@index([expiresAt])
+}
+model Customer {
+  id      String @id @default(uuid()) @db.Uuid
+  name    String
+  email   String @unique
+  phone   String
+  rentals Rental[]
+}
+model Equipment {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  code      String   @unique
+  category  Category
+  dailyRate Int
+  rentals   Rental[]
+}
+model Rental {
+  id           String       @id @default(uuid()) @db.Uuid
+  equipmentId  String       @db.Uuid
+  customerId   String       @db.Uuid
+  equipment    Equipment    @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+  customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  startsAt     DateTime     @db.Timestamptz(3)
+  endsAt       DateTime     @db.Timestamptz(3)
+  pickedUpAt   DateTime?    @db.Timestamptz(3)
+  returnedAt   DateTime?    @db.Timestamptz(3)
+  status       RentalStatus @default(RESERVED)
+  rateAtRental Int
+  @@index([customerId])
+  @@index([equipmentId])
+  @@index([status, startsAt])
+}

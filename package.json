@@ -1,0 +1,54 @@
+{
+  "name": "acervo-locadora",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "generate": "prisma generate",
+    "migrate": "prisma migrate deploy",
+    "seed": "node scripts/seed.mjs",
+    "build": "npm run generate && tsc -p backend && tsc -p frontend && vite build --config frontend/vite.config.ts",
+    "start": "node --env-file-if-exists=.env backend/dist/main.js",
+    "dev:web": "vite --config frontend/vite.config.ts",
+    "format:check": "prettier --check .",
+    "test": "node scripts/verify.mjs api",
+    "test:e2e": "node scripts/verify.mjs browser",
+    "test:demo": "node scripts/verify.mjs all --demo",
+    "test:all": "node scripts/verify.mjs all"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.2.0",
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/platform-express": "^11.1.0",
+    "@prisma/client": "~6.19.0",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.2",
+    "cookie-parser": "^1.4.7",
+    "express": "^5.1.0",
+    "lucide-react": "^0.468.0",
+    "prisma": "~6.19.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.0",
+    "@types/cookie-parser": "^1.4.9",
+    "@types/express": "^5.0.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "jest": "^30.2.0",
+    "pg": "^8.16.0",
+    "prettier": "^3.10.2",
+    "supertest": "^7.1.4",
+    "typescript": "~5.9.3",
+    "vite": "^7.2.0"
+  }
+}
