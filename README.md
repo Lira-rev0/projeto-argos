@@ -1,8 +1,16 @@
 # Acervo · Locadora de equipamentos
 
-Aplicação de balcão para uma locadora audiovisual. O operador consulta o inventário, cadastra clientes, reserva uma unidade por período e acompanha retiradas e devoluções. A tela inicial reúne a fila de retiradas, o material em circulação e as devoluções atrasadas.
+Aplicação de balcão para uma locadora audiovisual. O operador reserva equipamentos por período, acompanha retiradas e devoluções e vende consumíveis do estoque.
 
-![Painel da locadora com dados de demonstração](docs/demo/painel.png)
+## Quem fica com o último cartão SD?
+
+Dois atendimentos montam um pedido com o mesmo cartão SD. Resta uma unidade. Quando ambos confirmam, uma venda recebe um recibo (`201`) e o saldo chega a zero. O outro atendente vê **Produto indisponível** (`409`) e pode remover o cartão e seguir com os demais itens.
+
+![O balcão identifica o cartão SD esgotado e permite voltar ao pedido](docs/demo/produto-indisponivel.png)
+
+No PostgreSQL, a baixa verifica o saldo na própria atualização. O pedido, seus itens e a baixa são gravados na mesma transação. Se a gravação de um item falhar, o banco desfaz a venda inteira. Se a venda for confirmada e a resposta se perder, o reenvio com a mesma chave recupera o recibo original.
+
+O teste de integração segura a linha do produto até as duas conexões chegarem à disputa. Ao liberá-la, confere as duas respostas, o saldo final e a existência de uma única venda. [Teste da última unidade](tests/api.test.cjs#L301) · [Teste de rollback](tests/api.test.cjs#L354) · [Fluxo no navegador](tests/browser.spec.cjs#L137)
 
 ## Executar no computador
 
@@ -24,12 +32,13 @@ Abra [a locadora local](http://localhost:3417). No primeiro acesso, escolha o no
 4. Para reagendar, edite uma reserva que aguarda retirada. Para desistências, confirme o cancelamento. O horário é liberado e o registro continua disponível no filtro **Cancelada**.
 5. Para reproduzir uma disputa entre dois atendimentos, execute a suíte de integração. Ela envia duas requisições em paralelo, confere as respostas `201` e `409` e conta as linhas gravadas no PostgreSQL.
 
-[Visualizar o painel no celular](docs/demo/celular.png)
+[Painel da locadora](docs/demo/painel.png) · [Painel no celular](docs/demo/celular.png)
 
 ## Regras de locação
 
 - Cada equipamento representa uma unidade física e possui patrimônio único. Cada cliente tem um endereço de e-mail único.
 - Reservas vigentes usam o intervalo `[início, fim)`. Uma retirada às 14h pode suceder uma devolução prevista para as 14h. O banco rejeita sobreposição da mesma unidade nas situações `RESERVED` e `OUT`.
+- **Próximas retiradas** lista até seis reservas com o fim ainda no futuro, incluindo aquelas cuja janela já começou. Uma reserva vencida sem retirada continua no filtro **Reservada** e no total de reservas em aberto para consulta ou reagendamento.
 - A retirada exige reserva ativa e horário dentro do período previsto. Um equipamento em atraso continua em poder do cliente. A próxima retirada depende do registro da devolução anterior.
 - A diária é armazenada em centavos e copiada para a reserva. Uma alteração de preço no inventário preserva a diária contratada. A troca de unidade durante o reagendamento aplica a diária da nova unidade.
 - Reservas canceladas e devolvidas permanecem no histórico. Uma chave estrangeira protege os cadastros utilizados em locações. Cadastros sem vínculo podem ser excluídos pela interface.
@@ -39,9 +48,7 @@ Abra [a locadora local](http://localhost:3417). No primeiro acesso, escolha o no
 
 Em **Vendas**, cadastre um produto com código, preço unitário e estoque inicial. Use **Repor** para registrar entradas e **Adicionar** para montar um pedido de balcão. A confirmação emite um recibo com as quantidades e os preços praticados. Se outra venda esgotar um item, a tela identifica o produto e permite removê-lo mantendo o restante do pedido. Quando ainda há saldo, o operador pode ajustar a quantidade.
 
-[Ver a tela de produto indisponível capturada no teste de navegador](docs/demo/produto-indisponivel.png).
-
-A API exige sessão. `GET /api/products` aceita busca e paginação. `POST /api/products` cadastra e `POST /api/products/:id/entries` recebe uma quantidade positiva. `POST /api/sales` recebe um UUID em `requestId` e até 50 linhas distintas em `items`, com `productId` e `quantity`. O recibo pode ser consultado em `GET /api/sales/:id`. Os preços são registrados em centavos pelo servidor.
+A API exige sessão. `GET /api/products` aceita busca e paginação. `POST /api/products` cadastra e `POST /api/products/:id/entries` recebe `quantity` positiva e um UUID em `requestId` por recebimento físico. Reenviar o mesmo produto e quantidade com essa chave devolve o saldo atual. Reutilizar a chave com outro produto ou quantidade gera `409`. Se a resposta se perder, reabra **Repor** para o produto na mesma aba e selecione **Retomar entrada**, inclusive após recarregar a página. `POST /api/sales` recebe um UUID em `requestId` e até 50 linhas distintas em `items`, com `productId` e `quantity`. O recibo pode ser consultado em `GET /api/sales/:id`. Os preços são registrados em centavos pelo servidor.
 
 Cada venda usa uma transação no PostgreSQL. A chave única do pedido serializa reenvios e os produtos são atualizados em ordem de UUID. A baixa exige saldo suficiente na própria instrução de atualização. A linha do pedido registra a saída do produto. Qualquer falha desfaz pedido, linhas e baixas. O estoque insuficiente gera HTTP 409 com o código `INSUFFICIENT_STOCK`, identificação do produto e saldo observado. Após perda da resposta, a aba conserva a chave e consulta o mesmo pedido por reenvio, inclusive após recarga.
 

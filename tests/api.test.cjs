@@ -92,6 +92,9 @@ test('OpenAPI descreve as operações públicas e protegidas e o contrato de ven
     code: 'INSUFFICIENT_STOCK',
     available: 0,
   });
+  expect(schemas.StockEntryInput.required).toEqual(
+    expect.arrayContaining(['requestId', 'quantity']),
+  );
   expect(doc.paths['/api/auth/logout'].post.responses['204'].content).toBeUndefined();
   expect(schemas.SessionState.required).toEqual(expect.arrayContaining(['user', 'needsSetup']));
 });
@@ -145,6 +148,30 @@ test('equipamentos têm CRUD, preços em centavos e patrimônio único', async (
     .expect(400);
   await user.delete('/api/equipment/' + body.id).expect(204);
 });
+test('próximas retiradas incluem a janela em andamento e a futura mesmo com seis reservas vencidas', async () => {
+  const input = await fixture();
+  const slots = [-30, -28, -26, -24, -22, -20];
+  const expired = await db.rental.createManyAndReturn({
+    data: slots.map((start) => ({
+      ...input,
+      startsAt: iso(start),
+      endsAt: iso(start + 1),
+      rateAtRental: 12500,
+    })),
+  });
+  const current = (await user.post('/api/rentals').send(input).expect(201)).body;
+  const future = (
+    await user
+      .post('/api/rentals')
+      .send({ ...input, startsAt: iso(6), endsAt: iso(8) })
+      .expect(201)
+  ).body;
+  const { body } = await user.get('/api/overview').expect(200);
+  expect(body.pickups.map((r) => r.id)).toEqual([current.id, future.id]);
+  const history = await user.get('/api/rentals/' + expired[0].id).expect(200);
+  expect(history.body.status).toBe('RESERVED');
+});
+
 test('duas reservas simultâneas sobrepostas produzem um 201 e um 409 no banco', async () => {
   const input = await fixture();
   const both = await Promise.all([
@@ -363,7 +390,9 @@ test('reentregas simultâneas e posteriores recuperam o recibo original, inclusi
 test('estoque inicial e reposições concorrentes ficam registrados e podem ser vendidos', async () => {
   const p = await consumable(2);
   const entries = await Promise.all(
-    [2, 3].map((quantity) => user.post('/api/products/' + p.id + '/entries').send({ quantity })),
+    [2, 3].map((quantity) =>
+      user.post('/api/products/' + p.id + '/entries').send({ requestId: randomUUID(), quantity }),
+    ),
   );
   expect(entries.map((e) => e.status)).toEqual([201, 201]);
   expect(await balance(p)).toBe(7);
@@ -372,6 +401,41 @@ test('estoque inicial e reposições concorrentes ficam registrados e podem ser 
   expect(page.body.items[0]).toMatchObject({ id: p.id, stock: 7 });
   await buy(order(line(p, 7))).expect(201);
   expect(await balance(p)).toBe(0);
+});
+
+test('reentregas de uma reposição têm um único efeito e a chave identifica produto e quantidade', async () => {
+  const product = await consumable(0);
+  const other = await consumable(0);
+  const entry = { requestId: randomUUID(), quantity: 5 };
+  const post = (id, data) => user.post('/api/products/' + id + '/entries').send(data);
+  const both = await Promise.all([post(product.id, entry), post(product.id, entry)]);
+  expect(both.map((r) => [r.status, r.body.stock])).toEqual([
+    [201, 5],
+    [201, 5],
+  ]);
+  await post(product.id, { ...entry, requestId: entry.requestId.toUpperCase() }).expect(201);
+  await post(product.id, { ...entry, quantity: 3 }).expect(409);
+  await post(other.id, entry).expect(409);
+  await post(product.id, { quantity: 5 }).expect(400);
+  await post(product.id, { requestId: 'inválido', quantity: 5 }).expect(400);
+  expect(await db.stockEntry.count({ where: { productId: product.id } })).toBe(1);
+  expect(await Promise.all([balance(product), balance(other)])).toEqual([5, 0]);
+  const next = await post(product.id, { ...entry, requestId: randomUUID() }).expect(201);
+  expect(next.body.stock).toBe(10);
+  expect((await post(product.id, entry).expect(201)).body.stock).toBe(10);
+});
+
+test('falha na reposição desfaz também o registro da chave e permite nova tentativa', async () => {
+  const product = await consumable(0);
+  await db.product.update({ where: { id: product.id }, data: { stock: 2147483647 } });
+  const entry = { requestId: randomUUID(), quantity: 1 };
+  const post = () => user.post('/api/products/' + product.id + '/entries').send(entry);
+  await post().expect(409);
+  expect(await db.stockEntry.count({ where: { productId: product.id } })).toBe(0);
+  await buy(order(line(product))).expect(201);
+  expect((await post().expect(201)).body.stock).toBe(2147483647);
+  expect((await post().expect(201)).body.stock).toBe(2147483647);
+  expect(await db.stockEntry.count({ where: { productId: product.id } })).toBe(1);
 });
 
 test('estoque e vendas exigem sessão e rejeitam pedidos inválidos antes de gravar', async () => {

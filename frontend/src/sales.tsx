@@ -31,6 +31,24 @@ function loadPending(): Order | null {
   return null;
 }
 
+type Entry = { requestId: string; quantity: number };
+
+function loadEntry(key: string | null): Entry | null {
+  if (!key) return null;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+    if (
+      typeof saved?.requestId === 'string' &&
+      Number.isInteger(saved.quantity) &&
+      saved.quantity > 0
+    )
+      return saved;
+  } catch {
+    // A new receipt can replace an unreadable draft.
+  }
+  return null;
+}
+
 function StockForm({
   product,
   close,
@@ -42,6 +60,8 @@ function StockForm({
 }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
+  const entryKey = product ? 'acervo.pending-entry.v1.' + product.id : null;
+  const [entry, setEntry] = useState(() => loadEntry(entryKey));
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -49,8 +69,13 @@ function StockForm({
     const quantity = Number(data.get('quantity'));
     setBusy(true);
     try {
-      if (product) await api('products/' + product.id + '/entries', 'POST', { quantity });
-      else
+      if (product && entryKey) {
+        const receipt = entry ?? { requestId: crypto.randomUUID(), quantity };
+        sessionStorage.setItem(entryKey, JSON.stringify(receipt));
+        setEntry(receipt);
+        await api('products/' + product.id + '/entries', 'POST', receipt);
+        sessionStorage.removeItem(entryKey);
+      } else
         await api('products', 'POST', {
           name: data.get('name'),
           code: data.get('code'),
@@ -59,6 +84,10 @@ function StockForm({
         });
       saved();
     } catch (error) {
+      if (entryKey && error instanceof ApiError && [400, 404, 409].includes(error.status)) {
+        sessionStorage.removeItem(entryKey);
+        setEntry(null);
+      }
       setError(problem(error));
     } finally {
       setBusy(false);
@@ -104,16 +133,20 @@ function StockForm({
             min={product ? 1 : 0}
             max={1000000}
             required
-            defaultValue={product ? 1 : 0}
+            readOnly={!!entry}
+            defaultValue={entry?.quantity ?? (product ? 1 : 0)}
           />
         </label>
+        {entry && !busy && (
+          <p>Há uma entrada pendente de confirmação. Retome para verificar o recebimento.</p>
+        )}
         {error && (
           <p role="alert" className="error">
             {error}
           </p>
         )}
         <button className="primary" disabled={busy}>
-          {product ? 'Registrar entrada' : 'Salvar produto'}
+          {entry && !busy ? 'Retomar entrada' : product ? 'Registrar entrada' : 'Salvar produto'}
         </button>
       </form>
     </Dialog>

@@ -78,6 +78,14 @@ class Quantity {
   @Max(1000000)
   quantity!: number;
 }
+class StockEntryInput extends Quantity {
+  @ApiProperty({
+    format: 'uuid',
+    description: 'Identificador do recebimento. Reutilize no reenvio da mesma entrada.',
+  })
+  @IsUUID()
+  requestId!: string;
+}
 class ItemInput extends Quantity {
   @ApiProperty({ format: 'uuid' })
   @Transform(({ value }) => (typeof value === 'string' ? value.toLowerCase() : value))
@@ -150,7 +158,10 @@ class ProductsController {
   }
   @ApiOperation({ summary: 'Registrar reposição e somar ao saldo' })
   @ApiParam({ name: 'id', format: 'uuid', type: String })
-  @ApiCreatedResponse({ description: 'Registrar reposição e somar ao saldo.', type: ProductRecord })
+  @ApiCreatedResponse({
+    description: 'Produto com saldo atual. Reenviar a mesma entrada preserva o saldo.',
+    type: ProductRecord,
+  })
   @ApiBadRequestResponse({ description: 'Parâmetro, campo ou período inválido.', type: ApiProblem })
   @ApiNotFoundResponse({ description: 'Cadastro ou pedido não encontrado.', type: ApiProblem })
   @ApiConflictResponse({
@@ -158,18 +169,29 @@ class ProductsController {
     type: ApiProblem,
   })
   @Post(':id/entries')
-  replenish(@Param('id', ParseUUIDPipe) id: string, @Body() input: Quantity) {
+  replenish(@Param('id', ParseUUIDPipe) id: string, @Body() input: StockEntryInput) {
     return this.db.$transaction(async (tx) => {
-      const updated = await tx.product.updateManyAndReturn({
+      const product = await tx.product.findUniqueOrThrow({ where: { id }, select: { id: true } });
+      const inserted = await tx.stockEntry.createMany({
+        data: [{ id: input.requestId, productId: product.id, quantity: input.quantity }],
+        skipDuplicates: true,
+      });
+      if (!inserted.count) {
+        const entry = await tx.stockEntry.findUniqueOrThrow({
+          where: { id: input.requestId },
+          include: { product: true },
+        });
+        if (entry.productId !== product.id || entry.quantity !== input.quantity)
+          throw new ConflictException('Esta chave já identifica outra entrada.');
+        return entry.product;
+      }
+
+      const [updated] = await tx.product.updateManyAndReturn({
         where: { id, stock: { lte: 2147483647 - input.quantity } },
         data: { stock: { increment: input.quantity } },
       });
-      if (!updated.length) {
-        await tx.product.findUniqueOrThrow({ where: { id } });
-        throw new ConflictException('O saldo excederia a capacidade do estoque.');
-      }
-      await tx.stockEntry.create({ data: { productId: id, quantity: input.quantity } });
-      return updated[0];
+      if (!updated) throw new ConflictException('O saldo excederia a capacidade do estoque.');
+      return updated;
     });
   }
 }

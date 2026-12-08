@@ -42,7 +42,7 @@ export function Dashboard({ revision, navigate, inspect }: Props) {
   if (!data) return <Blank>Carregando operação…</Blank>;
   const cards = [
     {
-      label: 'Aguardando retirada',
+      label: 'Reservas em aberto',
       value: data.reserved,
       icon: CalendarCheck2,
       click: () => navigate('rentals', 'RESERVED'),

@@ -119,7 +119,7 @@ export class Rentals {
           this.db.rental.count({ where: { status: 'OUT' } }),
           this.db.rental.count({ where: { status: 'OUT', endsAt: { lt: now } } }),
           this.db.rental.findMany({
-            where: { status: 'RESERVED' },
+            where: { status: 'RESERVED', endsAt: { gt: now } },
             include: details,
             orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
             take: 6,

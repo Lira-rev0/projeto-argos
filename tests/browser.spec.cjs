@@ -223,6 +223,47 @@ test('saldo parcial permite ajustar a quantidade e confirmar o pedido', async ({
   );
 });
 
+test('reabrir uma reposição após perda da resposta e recarga recupera a mesma entrada', async ({
+  page,
+}) => {
+  await ensureOperator(page);
+  await page.request.post('/api/auth/login', { data: { password } });
+  const product = await (
+    await page.request.post('/api/products', {
+      data: { name: 'Pilha do balcão', code: 'PILHA-RETRY', stock: 0, unitPrice: 1500 },
+    })
+  ).json();
+  const endpoint = '**/api/products/' + product.id + '/entries';
+  const openEntry = () => page.getByRole('button', { name: 'Repor Pilha do balcão' }).click();
+  await page.goto('/#sales');
+  await openEntry();
+  await page.getByLabel('Unidades recebidas').fill('5');
+  let firstRequest;
+  await page.route(
+    endpoint,
+    async (route) => {
+      firstRequest = route.request().postDataJSON();
+      expect((await route.fetch()).status()).toBe(201);
+      await route.abort('failed');
+    },
+    { times: 1 },
+  );
+  await page.getByRole('button', { name: 'Registrar entrada' }).click();
+  await expect(page.getByRole('button', { name: 'Retomar entrada' })).toBeEnabled();
+  await page.reload();
+  await openEntry();
+  await expect(page.getByLabel('Unidades recebidas')).toHaveValue('5');
+  const retry = page.waitForRequest(endpoint);
+  await page.getByRole('button', { name: 'Retomar entrada' }).click();
+  expect((await retry).postDataJSON()).toEqual(firstRequest);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('listitem').filter({ hasText: 'Pilha do balcão' })).toContainText(
+    '5 em estoque',
+  );
+  await openEntry();
+  await expect(page.getByRole('button', { name: 'Registrar entrada' })).toBeEnabled();
+});
+
 test('resposta perdida e recarga no celular recuperam a mesma venda', async ({ page }) => {
   await ensureOperator(page);
   await page.request.post('/api/auth/login', { data: { password } });
