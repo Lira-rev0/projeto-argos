@@ -15,13 +15,27 @@ import { resolve } from 'node:path';
 import { Auth, AuthController, Public, SessionGuard } from './auth';
 import { CustomersController, EquipmentController } from './catalog';
 import { Db } from './db';
+import { SalesModule } from './sales';
+import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { setupApiDocs } from './api-docs';
 import { Errors } from './errors';
 import { Rentals, RentalsController, OverviewController } from './rentals';
 
+@ApiTags('Saúde')
 @Controller('health')
 class Health {
   constructor(private db: Db) {}
-  @Public() @Get() async ready() {
+  @ApiOperation({ summary: 'Verificar a aplicação e a conexão com PostgreSQL' })
+  @ApiOkResponse({
+    schema: {
+      type: 'object',
+      required: ['status'],
+      properties: { status: { type: 'string', enum: ['ok'] } },
+    },
+  })
+  @Public()
+  @Get()
+  async ready() {
     await this.db.$queryRaw`SELECT 1`;
     return { status: 'ok' };
   }
@@ -39,7 +53,7 @@ class CatalogModule {}
 @Module({ controllers: [RentalsController, OverviewController], providers: [Rentals] })
 class RentalsModule {}
 @Module({
-  imports: [PersistenceModule, AuthModule, CatalogModule, RentalsModule],
+  imports: [PersistenceModule, AuthModule, CatalogModule, RentalsModule, SalesModule],
   controllers: [Health],
 })
 class AppModule {}
@@ -75,6 +89,7 @@ export async function createApp(quiet = false) {
     }),
   );
   app.useGlobalFilters(new Errors());
+  setupApiDocs(app);
   app.use(express.static(resolve(__dirname, '../../frontend/dist')));
   app.enableShutdownHooks();
   return app;

@@ -59,6 +59,30 @@ test('primeiro acesso e fluxo completo da locação no desktop', async ({ page }
   await page.getByRole('button', { name: 'Sair' }).click();
   await expect(page.getByRole('heading', { name: 'Entrar na locadora' })).toBeVisible();
 });
+test('Swagger executa uma consulta protegida com a sessão do navegador', async ({ page }) => {
+  await ensureOperator(page);
+  expect((await page.request.post('/api/auth/login', { data: { password } })).ok()).toBe(true);
+  const definition = await page.request.get('/api/openapi.json');
+  expect(definition.ok()).toBe(true);
+  await require('@apidevtools/swagger-parser').validate(await definition.json(), {
+    resolve: { external: false },
+  });
+  await page.goto('/api/docs');
+  await expect(page.getByRole('heading', { name: /Acervo · API da locadora/ })).toBeVisible();
+  const operation = page
+    .locator('.opblock')
+    .filter({ has: page.getByText('Listar produtos e saldos atuais', { exact: true }) });
+  await operation.locator('.opblock-summary-control').click();
+  await operation.getByRole('button', { name: 'Try it out' }).click();
+  const reply = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === '/api/products' && r.request().method() === 'GET',
+  );
+  await operation.getByRole('button', { name: 'Execute', exact: true }).click();
+  const response = await reply;
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toMatchObject({ items: expect.any(Array), page: 1 });
+});
+
 test('operação no celular, pesquisa, edição e exclusão de cadastro', async ({ page }) => {
   await ensureOperator(page);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -107,5 +131,127 @@ test('edição e cancelamento liberam a unidade e mantêm o histórico na interf
   await page.getByLabel('Filtrar').selectOption('CANCELED');
   await expect(page.getByRole('row').filter({ hasText: 'Epson PowerLite X49' })).toContainText(
     'Cancelada',
+  );
+});
+
+test('balcão informa o produto esgotado e mantém os demais itens para concluir a venda', async ({
+  page,
+}, testInfo) => {
+  await ensureOperator(page);
+  await page.request.post('/api/auth/login', { data: { password } });
+  const film = await (
+    await page.request.post('/api/products', {
+      data: { name: 'Filme de teste', code: 'FILME-E2E', stock: 2, unitPrice: 500 },
+    })
+  ).json();
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Vendas' }).click();
+  await page.getByRole('button', { name: 'Cadastrar produto' }).click();
+  await page.getByLabel('Nome do produto').fill('Cartão SD');
+  await page.getByLabel('Código', { exact: true }).fill('SD-E2E');
+  await page.getByLabel('Preço unitário (R$)', { exact: true }).fill('19.90');
+  await page.getByLabel('Estoque inicial').fill('0');
+  await page.getByRole('button', { name: 'Salvar produto' }).click();
+  await page.getByRole('button', { name: 'Repor Cartão SD' }).click();
+  await page.getByLabel('Unidades recebidas').fill('1');
+  await page.getByRole('button', { name: 'Registrar entrada' }).click();
+  await page.getByRole('button', { name: 'Adicionar Cartão SD' }).click();
+  await page.getByRole('button', { name: 'Adicionar Filme de teste' }).click();
+  const {
+    items: [card],
+  } = await (await page.request.get('/api/products?q=SD-E2E')).json();
+  // Another checkout sees the same unit while the first cart remains open.
+  expect(
+    (
+      await page.request.post('/api/sales', {
+        data: {
+          requestId: require('node:crypto').randomUUID(),
+          items: [{ productId: card.id, quantity: 1 }],
+        },
+      })
+    ).status(),
+  ).toBe(201);
+  await page.getByRole('button', { name: 'Confirmar venda' }).click();
+  await expect(page.getByRole('heading', { name: 'Produto indisponível' })).toBeFocused();
+  await expect(page.getByText('Cartão SD não se encontra mais disponível.')).toBeVisible();
+  const screenshot = testInfo.outputPath('produto-indisponivel.png');
+  await page.screenshot({ path: screenshot });
+  await testInfo.attach('Produto indisponível', { path: screenshot, contentType: 'image/png' });
+  await page.getByRole('button', { name: 'Remover e voltar ao pedido' }).click();
+  await expect(page.getByRole('button', { name: 'Adicionar Cartão SD' })).toBeDisabled();
+  await expect(page.getByRole('spinbutton', { name: 'Quantidade de Filme de teste' })).toHaveValue(
+    '1',
+  );
+  await page.getByRole('button', { name: 'Confirmar venda' }).click();
+  await expect(page.getByRole('heading', { name: 'Venda confirmada' })).toBeVisible();
+  expect(
+    (await (await page.request.get('/api/products?q=' + film.code)).json()).items[0].stock,
+  ).toBe(1);
+});
+
+test('saldo parcial permite ajustar a quantidade e confirmar o pedido', async ({ page }) => {
+  await ensureOperator(page);
+  await page.request.post('/api/auth/login', { data: { password } });
+  const product = await (
+    await page.request.post('/api/products', {
+      data: { name: 'Fita de marcação', code: 'FITA-E2E', stock: 3, unitPrice: 250 },
+    })
+  ).json();
+  await page.goto('/#sales');
+  await page.getByRole('button', { name: 'Adicionar Fita de marcação' }).click();
+  await page.getByRole('spinbutton', { name: 'Quantidade de Fita de marcação' }).fill('3');
+  expect(
+    (
+      await page.request.post('/api/sales', {
+        data: {
+          requestId: require('node:crypto').randomUUID(),
+          items: [{ productId: product.id, quantity: 2 }],
+        },
+      })
+    ).status(),
+  ).toBe(201);
+  await page.getByRole('button', { name: 'Confirmar venda' }).click();
+  await expect(page.getByRole('heading', { name: 'Quantidade indisponível' })).toBeVisible();
+  await page.getByRole('button', { name: 'Ajustar e voltar ao pedido' }).click();
+  await expect(
+    page.getByRole('spinbutton', { name: 'Quantidade de Fita de marcação' }),
+  ).toHaveValue('1');
+  await page.getByRole('button', { name: 'Confirmar venda' }).click();
+  await expect(page.getByRole('heading', { name: 'Venda confirmada' })).toBeVisible();
+  expect((await (await page.request.get('/api/products?q=FITA-E2E')).json()).items[0].stock).toBe(
+    0,
+  );
+});
+
+test('resposta perdida e recarga no celular recuperam a mesma venda', async ({ page }) => {
+  await ensureOperator(page);
+  await page.request.post('/api/auth/login', { data: { password } });
+  await page.request.post('/api/products', {
+    data: { name: 'Cabo de teste', code: 'CABO-RETRY', stock: 2, unitPrice: 899 },
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#sales');
+  await page.getByRole('button', { name: 'Adicionar Cabo de teste' }).click();
+  let saleId;
+  await page.route(
+    '**/api/sales',
+    async (route) => {
+      const result = await route.fetch();
+      expect(result.status()).toBe(201);
+      saleId = (await result.json()).id;
+      await route.abort('failed');
+    },
+    { times: 1 },
+  );
+  await page.getByRole('button', { name: 'Confirmar venda' }).click();
+  await expect(page.getByRole('button', { name: 'Retomar confirmação' })).toBeEnabled();
+  await page.reload();
+  await page.getByRole('button', { name: 'Retomar confirmação' }).click();
+  await expect(page.getByText('Pedido ' + saleId)).toBeVisible();
+  expect((await (await page.request.get('/api/products?q=CABO-RETRY')).json()).items[0].stock).toBe(
+    1,
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
   );
 });

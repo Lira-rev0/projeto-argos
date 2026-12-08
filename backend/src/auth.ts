@@ -1,4 +1,16 @@
 import {
+  ApiTags,
+  ApiOperation,
+  ApiOkResponse,
+  ApiCreatedResponse,
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiUnauthorizedResponse,
+  ApiTooManyRequestsResponse,
+  ApiNoContentResponse,
+} from '@nestjs/swagger';
+import { ApiSession, SessionState, OperatorName, ApiProblem } from './api-docs';
+import {
   Body,
   CanActivate,
   ConflictException,
@@ -69,6 +81,7 @@ export class SessionGuard implements CanActivate {
     return true;
   }
 }
+@ApiTags('Sessão')
 @Controller('auth')
 export class AuthController {
   private failures: number[] = [];
@@ -76,13 +89,35 @@ export class AuthController {
     private db: Db,
     private auth: Auth,
   ) {}
-  @Public() @Get('session') async session(@Req() req: Request) {
+  @ApiOperation({ summary: 'Consultar a sessão e o estado do primeiro acesso' })
+  @ApiOkResponse({
+    description: 'Consultar a sessão e o estado do primeiro acesso.',
+    type: SessionState,
+  })
+  @Public()
+  @Get('session')
+  async session(@Req() req: Request) {
     return { user: await this.auth.user(req), needsSetup: !(await this.db.operator.count()) };
   }
-  @Public() @Post('setup') async setup(
-    @Body() input: SetupInput,
-    @Res({ passthrough: true }) res: Response,
-  ) {
+  @ApiOperation({ summary: 'Cadastrar o primeiro operador e iniciar sessão' })
+  @ApiCreatedResponse({
+    description: 'Cadastrar o primeiro operador e iniciar sessão.',
+    type: OperatorName,
+    headers: {
+      'Set-Cookie': {
+        description: 'Cookie acervo_session HttpOnly com validade de 12 horas.',
+        schema: { type: 'string' },
+      },
+    },
+  })
+  @ApiBadRequestResponse({ description: 'Parâmetro, campo ou período inválido.', type: ApiProblem })
+  @ApiConflictResponse({
+    description: 'A solicitação conflita com o cadastro ou com a situação atual.',
+    type: ApiProblem,
+  })
+  @Public()
+  @Post('setup')
+  async setup(@Body() input: SetupInput, @Res({ passthrough: true }) res: Response) {
     const salt = randomBytes(16).toString('hex');
     const key = (await derive(input.password, salt, 64)) as Buffer;
     try {
@@ -97,10 +132,30 @@ export class AuthController {
     await this.auth.open(res);
     return { name: input.name };
   }
-  @Public() @Post('login') @HttpCode(200) async login(
-    @Body() input: LoginInput,
-    @Res({ passthrough: true }) res: Response,
-  ) {
+  @ApiOperation({ summary: 'Entrar e receber o cookie de sessão' })
+  @ApiOkResponse({
+    description: 'Entrar e receber o cookie de sessão.',
+    type: OperatorName,
+    headers: {
+      'Set-Cookie': {
+        description: 'Cookie acervo_session HttpOnly com validade de 12 horas.',
+        schema: { type: 'string' },
+      },
+    },
+  })
+  @ApiBadRequestResponse({ description: 'Parâmetro, campo ou período inválido.', type: ApiProblem })
+  @ApiUnauthorizedResponse({
+    description: 'Credenciais inválidas ou primeiro acesso pendente.',
+    type: ApiProblem,
+  })
+  @ApiTooManyRequestsResponse({
+    description: 'Limite de tentativas de login excedido. Aguarde um minuto.',
+    type: ApiProblem,
+  })
+  @Public()
+  @Post('login')
+  @HttpCode(200)
+  async login(@Body() input: LoginInput, @Res({ passthrough: true }) res: Response) {
     this.failures = this.failures.filter((time) => time > Date.now() - 60000);
     if (this.failures.length >= 10)
       throw new HttpException('Muitas tentativas. Aguarde um minuto.', 429);
@@ -115,10 +170,12 @@ export class AuthController {
     await this.auth.open(res);
     return { name: operator.name };
   }
-  @Post('logout') @HttpCode(204) async logout(
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ) {
+  @ApiOperation({ summary: 'Encerrar a sessão e revogar o cookie' })
+  @ApiNoContentResponse({ description: 'Operação concluída sem corpo.' })
+  @ApiSession()
+  @Post('logout')
+  @HttpCode(204)
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     await this.db.session.deleteMany({ where: { token: digest(req.cookies[cookie]) } });
     res.clearCookie(cookie, cookieOptions());
   }

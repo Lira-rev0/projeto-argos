@@ -14,7 +14,7 @@ export const categories = {
 } as const;
 export type Status = keyof typeof statuses;
 export type Category = keyof typeof categories;
-export type View = 'overview' | 'rentals' | 'equipment' | 'customers';
+export type View = 'overview' | 'rentals' | 'equipment' | 'customers' | 'sales';
 export type Customer = { id: string; name: string; email: string; phone: string };
 export type Equipment = {
   id: string;
@@ -49,6 +49,18 @@ export type Editor =
   | { kind: 'equipment'; item?: Equipment }
   | { kind: 'rentals'; item?: Rental };
 export type User = { name: string };
+type ProblemDetails = { message?: string } & (
+  | { code?: undefined }
+  | { code: 'INSUFFICIENT_STOCK'; productId: string; productName: string; available: number }
+);
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly details: ProblemDetails,
+  ) {
+    super(details.message || 'Não foi possível concluir a operação.');
+  }
+}
 export async function api<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
   let response: Response;
   try {
@@ -64,7 +76,7 @@ export async function api<T>(path: string, method = 'GET', data?: unknown): Prom
     if (response.status === 401 && !path.startsWith('auth/'))
       window.dispatchEvent(new Event('session-ended'));
     const problem = await response.json().catch(() => ({}));
-    throw new Error(problem.message || 'Não foi possível concluir a operação.');
+    throw new ApiError(response.status, problem);
   }
   return response.status === 204 ? (undefined as T) : response.json();
 }

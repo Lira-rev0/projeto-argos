@@ -8,6 +8,7 @@ import {
   LogOut,
   Plus,
   UsersRound,
+  ShoppingBasket,
 } from 'lucide-react';
 import '@fontsource-variable/dm-sans/wght.css';
 import './style.css';
@@ -18,10 +19,13 @@ import { Catalog } from './catalog';
 import { EditDialog } from './edit';
 import { RentalDetails } from './details';
 
+import { SalesDesk } from './sales';
+
 const sections = {
   overview: { name: 'Visão geral', title: 'Painel de locações', icon: LayoutDashboard },
   rentals: { name: 'Reservas', title: 'Reservas', icon: CalendarDays },
   equipment: { name: 'Equipamentos', title: 'Equipamentos', icon: Box },
+  sales: { name: 'Vendas', title: 'Estoque e vendas', icon: ShoppingBasket },
   customers: { name: 'Clientes', title: 'Clientes', icon: UsersRound },
 };
 function route() {
@@ -245,20 +249,24 @@ function App() {
           </div>
           <div className="title-row">
             <h1>{sections[view].title}</h1>
-            <button
-              className="primary"
-              onClick={() => setEditor({ kind: view === 'overview' ? 'rentals' : view })}
-            >
-              <Plus size={18} />
-              {view === 'equipment'
-                ? 'Novo equipamento'
-                : view === 'customers'
-                  ? 'Novo cliente'
-                  : 'Nova reserva'}
-            </button>
+            {view !== 'sales' && (
+              <button
+                className="primary"
+                onClick={() => setEditor({ kind: view === 'overview' ? 'rentals' : view })}
+              >
+                <Plus size={18} />
+                {view === 'equipment'
+                  ? 'Novo equipamento'
+                  : view === 'customers'
+                    ? 'Novo cliente'
+                    : 'Nova reserva'}
+              </button>
+            )}
           </div>
         </header>
-        {view === 'overview' ? (
+        {view === 'sales' ? (
+          <SalesDesk />
+        ) : view === 'overview' ? (
           <Dashboard revision={revision} navigate={navigate} inspect={inspect} />
         ) : (
           <Catalog

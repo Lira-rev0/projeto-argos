@@ -1,4 +1,15 @@
 import {
+  ApiTags,
+  ApiOperation,
+  ApiBadRequestResponse,
+  ApiParam,
+  ApiOkResponse,
+  ApiNotFoundResponse,
+  ApiCreatedResponse,
+  ApiConflictResponse,
+} from '@nestjs/swagger';
+import { ApiSession, RentalRecord, ApiPage, ApiProblem, Overview } from './api-docs';
+import {
   BadRequestException,
   Body,
   ConflictException,
@@ -125,35 +136,113 @@ export class Rentals {
     return { equipment, customers, reserved, out, overdue, pickups, returns };
   }
 }
+@ApiTags('Reservas')
+@ApiSession()
 @Controller('rentals')
 export class RentalsController {
   constructor(private rentals: Rentals) {}
-  @Get() list(@Query() q: RentalQuery) {
+  @ApiOperation({ summary: 'Listar reservas' })
+  @ApiPage(RentalRecord)
+  @ApiBadRequestResponse({ description: 'Parâmetro, campo ou período inválido.', type: ApiProblem })
+  @Get()
+  list(@Query() q: RentalQuery) {
     return this.rentals.list(q);
   }
-  @Get(':id') get(@Param('id', ParseUUIDPipe) id: string) {
+  @ApiOperation({ summary: 'Consultar reserva' })
+  @ApiParam({ name: 'id', format: 'uuid', type: String })
+  @ApiOkResponse({ description: 'Consultar reserva.', type: RentalRecord })
+  @ApiBadRequestResponse({ description: 'Parâmetro, campo ou período inválido.', type: ApiProblem })
+  @ApiNotFoundResponse({ description: 'Cadastro ou pedido não encontrado.', type: ApiProblem })
+  @Get(':id')
+  get(@Param('id', ParseUUIDPipe) id: string) {
     return this.rentals.get(id);
   }
-  @Post() create(@Body() input: RentalInput) {
+  @ApiOperation({ summary: 'Reservar uma unidade disponível no período' })
+  @ApiCreatedResponse({
+    description: 'Reservar uma unidade disponível no período.',
+    type: RentalRecord,
+  })
+  @ApiBadRequestResponse({ description: 'Parâmetro, campo ou período inválido.', type: ApiProblem })
+  @ApiNotFoundResponse({ description: 'Cadastro ou pedido não encontrado.', type: ApiProblem })
+  @ApiConflictResponse({
+    description: 'A solicitação conflita com o cadastro ou com a situação atual.',
+    type: ApiProblem,
+  })
+  @Post()
+  create(@Body() input: RentalInput) {
     return this.rentals.save(input);
   }
-  @Put(':id') edit(@Param('id', ParseUUIDPipe) id: string, @Body() input: RentalInput) {
+  @ApiOperation({ summary: 'Reagendar uma reserva que aguarda retirada' })
+  @ApiParam({ name: 'id', format: 'uuid', type: String })
+  @ApiOkResponse({ description: 'Reagendar uma reserva que aguarda retirada.', type: RentalRecord })
+  @ApiBadRequestResponse({ description: 'Parâmetro, campo ou período inválido.', type: ApiProblem })
+  @ApiNotFoundResponse({ description: 'Cadastro ou pedido não encontrado.', type: ApiProblem })
+  @ApiConflictResponse({
+    description: 'A solicitação conflita com o cadastro ou com a situação atual.',
+    type: ApiProblem,
+  })
+  @Put(':id')
+  edit(@Param('id', ParseUUIDPipe) id: string, @Body() input: RentalInput) {
     return this.rentals.save(input, id);
   }
-  @Patch(':id/pickup') pickup(@Param('id', ParseUUIDPipe) id: string) {
+  @ApiOperation({ summary: 'Registrar retirada dentro do período reservado' })
+  @ApiParam({ name: 'id', format: 'uuid', type: String })
+  @ApiOkResponse({
+    description: 'Registrar retirada dentro do período reservado.',
+    type: RentalRecord,
+  })
+  @ApiBadRequestResponse({ description: 'Parâmetro, campo ou período inválido.', type: ApiProblem })
+  @ApiNotFoundResponse({ description: 'Cadastro ou pedido não encontrado.', type: ApiProblem })
+  @ApiConflictResponse({
+    description: 'A solicitação conflita com o cadastro ou com a situação atual.',
+    type: ApiProblem,
+  })
+  @Patch(':id/pickup')
+  pickup(@Param('id', ParseUUIDPipe) id: string) {
     return this.rentals.transition(id, 'OUT');
   }
-  @Patch(':id/return') giveBack(@Param('id', ParseUUIDPipe) id: string) {
+  @ApiOperation({ summary: 'Registrar devolução de uma unidade em locação' })
+  @ApiParam({ name: 'id', format: 'uuid', type: String })
+  @ApiOkResponse({
+    description: 'Registrar devolução de uma unidade em locação.',
+    type: RentalRecord,
+  })
+  @ApiBadRequestResponse({ description: 'Parâmetro, campo ou período inválido.', type: ApiProblem })
+  @ApiNotFoundResponse({ description: 'Cadastro ou pedido não encontrado.', type: ApiProblem })
+  @ApiConflictResponse({
+    description: 'A solicitação conflita com o cadastro ou com a situação atual.',
+    type: ApiProblem,
+  })
+  @Patch(':id/return')
+  giveBack(@Param('id', ParseUUIDPipe) id: string) {
     return this.rentals.transition(id, 'RETURNED');
   }
-  @Delete(':id') cancel(@Param('id', ParseUUIDPipe) id: string) {
+  @ApiOperation({ summary: 'Cancelar reserva e manter o histórico' })
+  @ApiParam({ name: 'id', format: 'uuid', type: String })
+  @ApiOkResponse({ description: 'Cancelar reserva e manter o histórico.', type: RentalRecord })
+  @ApiBadRequestResponse({ description: 'Parâmetro, campo ou período inválido.', type: ApiProblem })
+  @ApiNotFoundResponse({ description: 'Cadastro ou pedido não encontrado.', type: ApiProblem })
+  @ApiConflictResponse({
+    description: 'A solicitação conflita com o cadastro ou com a situação atual.',
+    type: ApiProblem,
+  })
+  @Delete(':id')
+  cancel(@Param('id', ParseUUIDPipe) id: string) {
     return this.rentals.transition(id, 'CANCELED');
   }
 }
+@ApiTags('Painel')
+@ApiSession()
 @Controller('overview')
 export class OverviewController {
   constructor(private rentals: Rentals) {}
-  @Get() overview() {
+  @ApiOperation({ summary: 'Consultar totais, próximas retiradas e devoluções' })
+  @ApiOkResponse({
+    description: 'Consultar totais, próximas retiradas e devoluções.',
+    type: Overview,
+  })
+  @Get()
+  overview() {
     return this.rentals.overview();
   }
 }

@@ -35,6 +35,18 @@ Abra [a locadora local](http://localhost:3417). No primeiro acesso, escolha o no
 - Reservas canceladas e devolvidas permanecem no histórico. Uma chave estrangeira protege os cadastros utilizados em locações. Cadastros sem vínculo podem ser excluídos pela interface.
 - A API recebe datas ISO 8601 com fuso e grava `timestamptz`. A interface converte entre o horário local do navegador e a API.
 
+## Estoque e vendas de consumíveis
+
+Em **Vendas**, cadastre um produto com código, preço unitário e estoque inicial. Use **Repor** para registrar entradas e **Adicionar** para montar um pedido de balcão. A confirmação emite um recibo com as quantidades e os preços praticados. Se outra venda esgotar um item, a tela identifica o produto e permite removê-lo mantendo o restante do pedido. Quando ainda há saldo, o operador pode ajustar a quantidade.
+
+[Ver a tela de produto indisponível capturada no teste de navegador](docs/demo/produto-indisponivel.png).
+
+A API exige sessão. `GET /api/products` aceita busca e paginação. `POST /api/products` cadastra e `POST /api/products/:id/entries` recebe uma quantidade positiva. `POST /api/sales` recebe um UUID em `requestId` e até 50 linhas distintas em `items`, com `productId` e `quantity`. O recibo pode ser consultado em `GET /api/sales/:id`. Os preços são registrados em centavos pelo servidor.
+
+Cada venda usa uma transação no PostgreSQL. A chave única do pedido serializa reenvios e os produtos são atualizados em ordem de UUID. A baixa exige saldo suficiente na própria instrução de atualização. A linha do pedido registra a saída do produto. Qualquer falha desfaz pedido, linhas e baixas. O estoque insuficiente gera HTTP 409 com o código `INSUFFICIENT_STOCK`, identificação do produto e saldo observado. Após perda da resposta, a aba conserva a chave e consulta o mesmo pedido por reenvio, inclusive após recarga.
+
+Execute `npm run build` e `npm run test:all` para reproduzir os cenários em bancos descartáveis. O teste da última unidade bloqueia o produto até observar duas sessões PostgreSQL aguardando a atualização. Outros testes provocam uma falha de gravação após a baixa, disputam a mesma chave e reproduzem uma venda concorrente enquanto o carrinho está aberto no Chromium.
+
 ## Arquitetura
 
 Um processo NestJS serve a API REST e o frontend React compilado pelo Vite na mesma origem. O código TypeScript fica em `backend/src` e `frontend/src`. O Prisma cuida da persistência. A migração SQL em `prisma/migrations` cria também duas garantias específicas do PostgreSQL.
@@ -49,6 +61,10 @@ Um processo NestJS serve a API REST e o frontend React compilado pelo Vite na me
 
 ## API
 
+O [Swagger UI](http://localhost:3417/api/docs) permite explorar as operações e executá-las contra a instalação local. O [contrato OpenAPI em JSON](http://localhost:3417/api/openapi.json) é gerado a partir dos controllers e modelos da aplicação.
+
+Para testar uma operação protegida, entre no Acervo no mesmo navegador ou execute `POST /api/auth/login` pelo Swagger. O navegador envia o cookie de sessão automaticamente. Use **Try it out** e **Execute** em `GET /api/products` para consultar o estoque. As operações de escrita atuam no banco da instalação aberta.
+
 Os caminhos abaixo têm prefixo `/api`. A sessão é obrigatória nas rotas operacionais.
 
 | Recurso                    | Operações                                                                                                                                    |
@@ -56,6 +72,7 @@ Os caminhos abaixo têm prefixo `/api`. A sessão é obrigatória nas rotas oper
 | `/auth`                    | `GET /session`, `POST /setup`, `POST /login`, `POST /logout`                                                                                 |
 | `/customers`, `/equipment` | `GET` e `POST` na coleção. `GET`, `PUT` e `DELETE` em `/:id`.                                                                                |
 | `/rentals`                 | Listar, criar, consultar e editar. `DELETE /:id` cancela. `PATCH /:id/pickup` registra a retirada. `PATCH /:id/return` registra a devolução. |
+| `/products`, `/sales`      | Consultar e cadastrar produtos, registrar entradas, confirmar vendas e consultar recibos.                                                    |
 | `/overview`, `/health`     | Resumo operacional e verificação de conectividade com o banco.                                                                               |
 
 Listas aceitam `q`, `page` e `size`, com até 100 registros por página. Reservas admitem filtro `status`. Equipamentos admitem `category` e um período `from` e `to`. O parâmetro `except` permite desconsiderar a própria reserva no formulário de reagendamento. A API verifica o conflito novamente na gravação.
@@ -83,8 +100,10 @@ npx playwright install chromium --only-shell
 npm run test:all
 ```
 
-A suíte cria um banco temporário para cada grupo de testes usando a conexão configurada em `DATABASE_URL`. O usuário do PostgreSQL de desenvolvimento precisa de permissão para criar bancos. Cada suíte aplica a migração real e remove apenas o banco temporário criado por ela. Os dados de operação ficam no banco original.
+As suítes de integração e navegador criam um banco temporário por grupo usando a conexão configurada em `DATABASE_URL`. O usuário do PostgreSQL de desenvolvimento precisa de permissão para criar bancos. Cada suíte aplica a migração real e remove apenas o banco temporário criado por ela. Os dados de operação ficam no banco original.
 
+- `npm run test:unit` compila o backend e testa regras de vendas e reservas com Jest e persistência simulada, sem precisar iniciar PostgreSQL ou Docker.
+- `npm run test:all` executa, em ordem, os testes unitários, os de integração e os de navegador. A integração valida também o contrato OpenAPI e o navegador exercita uma consulta protegida no Swagger.
 - `npm test` executa Jest e Supertest para autenticação, CRUD, integridade, concorrência e transições.
 - `npm run test:e2e` executa os fluxos de navegador com Playwright em resoluções desktop e móvel.
 - `npm run test:demo` executa os dois grupos e atualiza as imagens de demonstração em `docs/demo`.

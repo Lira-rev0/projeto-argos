@@ -17,7 +17,7 @@ import {
 import { AssetIcon, Badge, Blank } from './ui';
 type Row = Customer | Equipment | Rental;
 type Props = {
-  view: Exclude<View, 'overview'>;
+  view: Exclude<View, 'overview' | 'sales'>;
   revision: number;
   filter: string;
   filterBy: (s: string) => void;

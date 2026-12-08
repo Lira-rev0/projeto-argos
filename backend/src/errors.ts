@@ -1,6 +1,26 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from '@nestjs/common';
+import {
+  ArgumentsHost,
+  Catch,
+  ConflictException,
+  ExceptionFilter,
+  HttpException,
+  Logger,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { Response } from 'express';
+export class InsufficientStock extends ConflictException {
+  constructor(
+    readonly productId: string,
+    readonly productName: string,
+    readonly available: number,
+  ) {
+    super(
+      available === 0
+        ? 'Este produto não se encontra mais disponível.'
+        : 'A quantidade solicitada não está disponível.',
+    );
+  }
+}
 @Catch()
 export class Errors implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost) {
@@ -32,6 +52,17 @@ export class Errors implements ExceptionFilter {
       .switchToHttp()
       .getResponse<Response>()
       .status(status)
-      .json({ statusCode: status, message });
+      .json({
+        statusCode: status,
+        message,
+        ...(error instanceof InsufficientStock
+          ? {
+              code: 'INSUFFICIENT_STOCK',
+              productId: error.productId,
+              productName: error.productName,
+              available: error.available,
+            }
+          : {}),
+      });
   }
 }
