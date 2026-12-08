@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 const password = randomBytes(24).toString('hex');
 const content = [
   'POSTGRES_PASSWORD=' + password,
-  'DATABASE_URL=postgresql://acervo:' + password + '@127.0.0.1:5417/acervo',
+  'DATABASE_URL=postgresql://argos:' + password + '@127.0.0.1:5417/argos',
   'PORT=3417',
   'HOST=127.0.0.1',
   '',

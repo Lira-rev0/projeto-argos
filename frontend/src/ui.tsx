@@ -23,7 +23,7 @@ export function Brand() {
   return (
     <span className="brand">
       <Aperture size={31} strokeWidth={1.8} />
-      Acervo<span className="brand-period">.</span>
+      Argos<span className="brand-period">.</span>
     </span>
   );
 }

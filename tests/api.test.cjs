@@ -64,7 +64,7 @@ test('OpenAPI descreve as operações públicas e protegidas e o contrato de ven
   expect(doc.components.securitySchemes.operator).toMatchObject({
     in: 'cookie',
     type: 'apiKey',
-    name: 'acervo_session',
+    name: 'argos_session',
   });
   const publicRoutes = new Set(['health', 'auth/session', 'auth/login', 'auth/setup']);
   for (const [path, verbs] of Object.entries(operations)) {

@@ -61,7 +61,7 @@ function Access({ setup, enter }: { setup: boolean; enter: (u: User) => void }) 
           <h1>{setup ? 'Configurar locadora' : 'Entrar na locadora'}</h1>
           <p>
             {setup
-              ? 'Crie o acesso do operador para gerenciar o acervo.'
+              ? 'Crie o acesso do operador para gerenciar a locadora.'
               : 'Use sua senha de operador para continuar.'}
           </p>
           <form onSubmit={submit}>

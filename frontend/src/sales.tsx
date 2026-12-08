@@ -9,44 +9,54 @@ type Line = { productId: string; quantity: number };
 type Order = { requestId: string; items: Line[] };
 type Receipt = { id: string; items: (Line & { unitPrice: number; product: { name: string } })[] };
 type Shortage = { productId: string; productName: string; available: number };
-const pendingKey = 'acervo.pending-sale.v1';
+const pendingKey = 'pending-sale.v1';
+
+// Older versions prefixed draft keys with the product name. Keep the original
+// request ID so that a pending operation can be retried safely after an upgrade.
+function readDraft<T>(key: string, valid: (draft: T) => boolean): T | null {
+  try {
+    const source =
+      sessionStorage.getItem(key) !== null
+        ? key
+        : Object.keys(sessionStorage).find((name) => name.substring(name.indexOf('.') + 1) === key);
+    if (!source) return null;
+    const raw = sessionStorage.getItem(source);
+    if (!raw) return null;
+    const draft = JSON.parse(raw);
+    if (!valid(draft)) return null;
+    if (source !== key) {
+      sessionStorage.setItem(key, raw);
+      sessionStorage.removeItem(source);
+    }
+    return draft;
+  } catch {
+    return null;
+  }
+}
 
 function loadPending(): Order | null {
-  try {
-    const saved = sessionStorage.getItem(pendingKey);
-    if (!saved) return null;
-    const order = JSON.parse(saved);
-    if (
+  return readDraft<Order>(
+    pendingKey,
+    (order) =>
       typeof order?.requestId === 'string' &&
       Array.isArray(order.items) &&
       order.items.every(
-        (line: Line) =>
-          line && typeof line.productId === 'string' && Number.isInteger(line.quantity),
-      )
-    )
-      return order;
-  } catch {
-    /* An invalid draft can be replaced with a new order. */
-  }
-  return null;
+        (line) => line && typeof line.productId === 'string' && Number.isInteger(line.quantity),
+      ),
+  );
 }
 
 type Entry = { requestId: string; quantity: number };
 
 function loadEntry(key: string | null): Entry | null {
   if (!key) return null;
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null');
-    if (
-      typeof saved?.requestId === 'string' &&
-      Number.isInteger(saved.quantity) &&
-      saved.quantity > 0
-    )
-      return saved;
-  } catch {
-    // A new receipt can replace an unreadable draft.
-  }
-  return null;
+  return readDraft<Entry>(
+    key,
+    (entry) =>
+      typeof entry?.requestId === 'string' &&
+      Number.isInteger(entry.quantity) &&
+      entry.quantity > 0,
+  );
 }
 
 function StockForm({
@@ -60,7 +70,7 @@ function StockForm({
 }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
-  const entryKey = product ? 'acervo.pending-entry.v1.' + product.id : null;
+  const entryKey = product ? 'pending-entry.v1.' + product.id : null;
   const [entry, setEntry] = useState(() => loadEntry(entryKey));
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

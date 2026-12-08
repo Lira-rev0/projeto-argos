@@ -1,6 +1,14 @@
 const { test, expect } = require('@playwright/test');
-const { mkdir } = require('node:fs/promises');
+const { copyFile, mkdir } = require('node:fs/promises');
 const password = process.env.E2E_OPERATOR_PASSWORD;
+async function useEarlierDraftFormat(page, key) {
+  await page.evaluate((key) => {
+    const draft = sessionStorage.getItem(key);
+    if (!draft) throw new Error('Confirmação pendente ausente.');
+    sessionStorage.setItem('locadora.' + key, draft);
+    sessionStorage.removeItem(key);
+  }, key);
+}
 async function ensureOperator(page) {
   if ((await (await page.request.get('/api/auth/session')).json()).needsSetup) {
     await page.request.post('/api/auth/setup', { data: { name: 'Operador Demo', password } });
@@ -10,6 +18,8 @@ async function ensureOperator(page) {
 test('primeiro acesso e fluxo completo da locação no desktop', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
+  await expect(page).toHaveTitle('Argos · Locadora');
+  await expect(page.getByText('Argos.', { exact: true })).toBeVisible();
   await page.getByLabel('Nome do operador').fill('Operador Demo');
   await page.getByLabel('Criar senha').fill(password);
   await page.getByRole('button', { name: 'Criar acesso' }).click();
@@ -68,7 +78,7 @@ test('Swagger executa uma consulta protegida com a sessão do navegador', async 
     resolve: { external: false },
   });
   await page.goto('/api/docs');
-  await expect(page.getByRole('heading', { name: /Acervo · API da locadora/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Argos · API da locadora/ })).toBeVisible();
   const operation = page
     .locator('.opblock')
     .filter({ has: page.getByText('Listar produtos e saldos atuais', { exact: true }) });
@@ -176,6 +186,8 @@ test('balcão informa o produto esgotado e mantém os demais itens para concluir
   await expect(page.getByText('Cartão SD não se encontra mais disponível.')).toBeVisible();
   const screenshot = testInfo.outputPath('produto-indisponivel.png');
   await page.screenshot({ path: screenshot });
+  if (process.env.WRITE_DEMO === '1')
+    await copyFile(screenshot, 'docs/demo/produto-indisponivel.png');
   await testInfo.attach('Produto indisponível', { path: screenshot, contentType: 'image/png' });
   await page.getByRole('button', { name: 'Remover e voltar ao pedido' }).click();
   await expect(page.getByRole('button', { name: 'Adicionar Cartão SD' })).toBeDisabled();
@@ -250,6 +262,7 @@ test('reabrir uma reposição após perda da resposta e recarga recupera a mesma
   );
   await page.getByRole('button', { name: 'Registrar entrada' }).click();
   await expect(page.getByRole('button', { name: 'Retomar entrada' })).toBeEnabled();
+  await useEarlierDraftFormat(page, 'pending-entry.v1.' + product.id);
   await page.reload();
   await openEntry();
   await expect(page.getByLabel('Unidades recebidas')).toHaveValue('5');
@@ -286,6 +299,7 @@ test('resposta perdida e recarga no celular recuperam a mesma venda', async ({ p
   );
   await page.getByRole('button', { name: 'Confirmar venda' }).click();
   await expect(page.getByRole('button', { name: 'Retomar confirmação' })).toBeEnabled();
+  await useEarlierDraftFormat(page, 'pending-sale.v1');
   await page.reload();
   await page.getByRole('button', { name: 'Retomar confirmação' }).click();
   await expect(page.getByText('Pedido ' + saleId)).toBeVisible();

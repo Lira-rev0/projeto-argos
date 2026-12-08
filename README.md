@@ -1,4 +1,4 @@
-# Acervo · Locadora de equipamentos
+# Argos · Gestão de locações e estoque
 
 Aplicação de balcão para uma locadora audiovisual. O operador reserva equipamentos por período, acompanha retiradas e devoluções e vende consumíveis do estoque.
 
@@ -10,7 +10,7 @@ Dois atendimentos montam um pedido com o mesmo cartão SD. Resta uma unidade. Qu
 
 No PostgreSQL, a baixa verifica o saldo na própria atualização. O pedido, seus itens e a baixa são gravados na mesma transação. Se a gravação de um item falhar, o banco desfaz a venda inteira. Se a venda for confirmada e a resposta se perder, o reenvio com a mesma chave recupera o recibo original.
 
-O teste de integração segura a linha do produto até as duas conexões chegarem à disputa. Ao liberá-la, confere as duas respostas, o saldo final e a existência de uma única venda. [Teste da última unidade](tests/api.test.cjs#L301) · [Teste de rollback](tests/api.test.cjs#L354) · [Fluxo no navegador](tests/browser.spec.cjs#L137)
+O teste de integração segura a linha do produto até as duas conexões chegarem à disputa. Ao liberá-la, confere as duas respostas, o saldo final e a existência de uma única venda. [Teste da última unidade](tests/api.test.cjs#L301) · [Teste de rollback](tests/api.test.cjs#L354) · [Fluxo no navegador](tests/browser.spec.cjs#L147)
 
 ## Executar no computador
 
@@ -22,7 +22,7 @@ docker compose up --build -d --wait
 docker compose exec app npm run seed
 ```
 
-Abra [a locadora local](http://localhost:3417). No primeiro acesso, escolha o nome e a senha do operador. A carga demonstrativa é opcional e usa contatos fictícios. Executá-la novamente preserva os registros existentes. Os dados ficam no volume `acervo-locadora_dados`. Para parar a aplicação, execute `docker compose stop`. Para retomá-la, use `docker compose up -d --wait`.
+Abra [a locadora local](http://localhost:3417). No primeiro acesso, escolha o nome e a senha do operador. A carga demonstrativa é opcional e usa contatos fictícios. Executá-la novamente preserva os registros existentes. Os dados ficam no volume `projeto-argos_dados`. Para parar a aplicação, execute `docker compose stop`. Para retomá-la, use `docker compose up -d --wait`.
 
 ## Fluxo para demonstração
 
@@ -70,7 +70,7 @@ Um processo NestJS serve a API REST e o frontend React compilado pelo Vite na me
 
 O [Swagger UI](http://localhost:3417/api/docs) permite explorar as operações e executá-las contra a instalação local. O [contrato OpenAPI em JSON](http://localhost:3417/api/openapi.json) é gerado a partir dos controllers e modelos da aplicação.
 
-Para testar uma operação protegida, entre no Acervo no mesmo navegador ou execute `POST /api/auth/login` pelo Swagger. O navegador envia o cookie de sessão automaticamente. Use **Try it out** e **Execute** em `GET /api/products` para consultar o estoque. As operações de escrita atuam no banco da instalação aberta.
+Para testar uma operação protegida, entre no Argos no mesmo navegador ou execute `POST /api/auth/login` pelo Swagger. O navegador envia o cookie de sessão automaticamente. Use **Try it out** e **Execute** em `GET /api/products` para consultar o estoque. As operações de escrita atuam no banco da instalação aberta.
 
 Os caminhos abaixo têm prefixo `/api`. A sessão é obrigatória nas rotas operacionais.
 

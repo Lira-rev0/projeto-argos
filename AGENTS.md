@@ -1,4 +1,4 @@
-# Acervo
+# Argos
 
 A locadora é um projeto de portfólio independente do Athenas. O README descreve o produto, a arquitetura, as regras de locação e os comandos de execução. Atualize-o quando esses comportamentos mudarem.
 

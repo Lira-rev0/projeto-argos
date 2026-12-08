@@ -1,11 +1,11 @@
-name: acervo-locadora
+name: projeto-argos
 services:
   app:
     build: .
     ports:
       - '127.0.0.1:3417:3417'
     environment:
-      DATABASE_URL: postgresql://acervo:${POSTGRES_PASSWORD:?Execute npm run setup}@db:5432/acervo
+      DATABASE_URL: postgresql://argos:${POSTGRES_PASSWORD:?Execute npm run setup}@db:5432/argos
       HOST: 0.0.0.0
       PORT: 3417
     depends_on:
@@ -25,15 +25,15 @@ services:
   db:
     image: postgres:17-alpine
     environment:
-      POSTGRES_DB: acervo
-      POSTGRES_USER: acervo
+      POSTGRES_DB: argos
+      POSTGRES_USER: argos
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Execute npm run setup}
     ports:
       - '127.0.0.1:5417:5432'
     volumes:
       - dados:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U acervo -d acervo']
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U argos -d argos']
       interval: 3s
       timeout: 3s
       retries: 20

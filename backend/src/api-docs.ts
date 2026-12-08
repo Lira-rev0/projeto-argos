@@ -116,17 +116,17 @@ export function ApiPage(model: Type) {
 }
 export function setupApiDocs(app: INestApplication) {
   const config = new DocumentBuilder()
-    .setTitle('Acervo · API da locadora')
+    .setTitle('Argos · API da locadora')
     .setVersion('1.0.0')
     .setDescription(
-      'Locação de equipamentos e venda de consumíveis no balcão. Para experimentar as operações, entre no Acervo neste navegador ou execute o login abaixo. O navegador envia o cookie de sessão HttpOnly nas chamadas da mesma origem. Valores monetários são expressos em centavos e datas incluem o fuso horário.',
+      'Locação de equipamentos e venda de consumíveis no balcão. Para experimentar as operações, entre no Argos neste navegador ou execute o login abaixo. O navegador envia o cookie de sessão HttpOnly nas chamadas da mesma origem. Valores monetários são expressos em centavos e datas incluem o fuso horário.',
     )
-    .addCookieAuth('acervo_session', { type: 'apiKey', in: 'cookie' }, 'operator')
+    .addCookieAuth('argos_session', { type: 'apiKey', in: 'cookie' }, 'operator')
     .build();
   SwaggerModule.setup('api/docs', app, () => SwaggerModule.createDocument(app, config), {
     jsonDocumentUrl: 'api/openapi.json',
     raw: ['json'],
-    customSiteTitle: 'Acervo · Documentação da API',
+    customSiteTitle: 'Argos · Documentação da API',
     swaggerOptions: { validatorUrl: null },
   });
 }

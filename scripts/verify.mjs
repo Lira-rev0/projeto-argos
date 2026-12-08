@@ -30,7 +30,7 @@ async function port() {
 }
 async function verify(kind) {
   const url = new URL(process.env.DATABASE_URL);
-  const name = 'acervo_test_' + randomUUID().replaceAll('-', '');
+  const name = 'argos_test_' + randomUUID().replaceAll('-', '');
   const admin = new Client({ connectionString: url.toString() });
   await admin.connect();
   let created = false;

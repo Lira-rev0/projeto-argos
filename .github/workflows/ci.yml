@@ -10,13 +10,13 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_DB: acervo_ci
-          POSTGRES_USER: acervo
+          POSTGRES_DB: argos_ci
+          POSTGRES_USER: argos
           POSTGRES_PASSWORD: ci_ephemeral
         ports: ['5432:5432']
-        options: --health-cmd "pg_isready -U acervo -d acervo_ci" --health-interval 3s --health-timeout 3s --health-retries 20
+        options: --health-cmd "pg_isready -h 127.0.0.1 -U argos -d argos_ci" --health-interval 3s --health-timeout 3s --health-retries 20
     env:
-      DATABASE_URL: postgresql://acervo:ci_ephemeral@127.0.0.1:5432/acervo_ci
+      DATABASE_URL: postgresql://argos:ci_ephemeral@127.0.0.1:5432/argos_ci
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

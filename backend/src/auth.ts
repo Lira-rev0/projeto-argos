@@ -36,7 +36,7 @@ import { LoginInput, SetupInput } from './inputs';
 
 const derive = promisify(scrypt);
 const ttl = 12 * 60 * 60 * 1000;
-const cookie = 'acervo_session';
+const cookie = 'argos_session';
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const cookieOptions = () => ({
   httpOnly: true,
@@ -105,7 +105,7 @@ export class AuthController {
     type: OperatorName,
     headers: {
       'Set-Cookie': {
-        description: 'Cookie acervo_session HttpOnly com validade de 12 horas.',
+        description: 'Cookie argos_session HttpOnly com validade de 12 horas.',
         schema: { type: 'string' },
       },
     },
@@ -138,7 +138,7 @@ export class AuthController {
     type: OperatorName,
     headers: {
       'Set-Cookie': {
-        description: 'Cookie acervo_session HttpOnly com validade de 12 horas.',
+        description: 'Cookie argos_session HttpOnly com validade de 12 horas.',
         schema: { type: 'string' },
       },
     },
